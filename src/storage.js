@@ -34,14 +34,18 @@ export async function saveCompletedRun(runData) {
     );
 
     const newRun = {
-      id: Date.now().toString(),
-      date: new Date().toLocaleDateString('sv-SE'),
-      distance: runData.distance,
-      time: runData.time,
-      pace: runData.pace,
-      earnedXp,
-      capturedCount: runData.capturedTerritories.length,
-    };
+        id: Date.now().toString(),
+        date: new Date().toLocaleDateString('sv-SE'),
+        distance: runData.distance,
+        time: runData.time,
+        pace: runData.pace,
+        steps: runData.steps || 0,
+        earnedXp,
+        capturedCount: runData.capturedTerritories.length,
+        capturedTerritories: runData.capturedTerritories || [], 
+        routeCoords: runData.routeCoords || [],                 
+      };
+  
 
     const updatedData = {
       totalXp: current.totalXp + earnedXp,

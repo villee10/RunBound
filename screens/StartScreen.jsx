@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useState, useEffect, useRef } from 'react';
 import { Text, View, StyleSheet, Pressable } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -6,32 +5,39 @@ import MapView, { Polyline, Marker, Polygon } from 'react-native-maps';
 import BottomNav from './BottomNav';
 import { MOCK_ROUTE, getDistanceKm } from './mockRoute';
 import { saveCompletedRun } from '../src/storage';
+import {
+  fetchAllTerritories,
+  claimTerritoryWithCarving,
+} from '../src/territories';
+
+const USERS = {
+  ville: { id: 'ville', name: 'Ville' },
+  lisa: { id: 'lisa', name: 'Lisa' },
+};
 
 export default function StartScreen({ navigation }) {
   const [time, setTime] = useState(0);
   const [isRunning, setIsRunning] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+
+  // Tillfällig test-växlare så du kan testa både Ville och Lisa
+  const [currentUser, setCurrentUser] = useState(USERS.ville);
 
   const [routeIndex, setRouteIndex] = useState(0);
   const [runCoords, setRunCoords] = useState([MOCK_ROUTE[0]]);
   const [distance, setDistance] = useState(0);
-  const [savedTerritories, setSavedTerritories] = useState([]);
+  const [territories, setTerritories] = useState([]);
 
   const mapRef = useRef(null);
 
-  // Ladda in tidigare tagna zoner från minnet när skärmen öppnas
+  // Ladda in ALLA territorier från Firebase när skärmen öppnas
   useEffect(() => {
-    const loadSavedTerritories = async () => {
-      try {
-        const raw = await AsyncStorage.getItem('runbound_territories');
-        if (raw) {
-          setSavedTerritories(JSON.parse(raw));
-        }
-      } catch (e) {
-        console.log('Kunde inte ladda zoner:', e);
-      }
+    const loadFromCloud = async () => {
+      const cloudTerritories = await fetchAllTerritories();
+      setTerritories(cloudTerritories);
     };
-    loadSavedTerritories();
+    loadFromCloud();
   }, []);
 
   useEffect(() => {
@@ -81,10 +87,9 @@ export default function StartScreen({ navigation }) {
     return `${min}:${sec < 10 ? '0' : ''}${sec}`;
   };
 
-  // Räknar ut ungefärlig area i m² från dina GPS-punkter
   const getPolygonAreaSqM = (coords) => {
     if (coords.length < 3) return 0;
-    const radius = 6371000; // Jordens radie i meter
+    const radius = 6371000;
     let area = 0;
 
     for (let i = 0; i < coords.length; i++) {
@@ -103,47 +108,36 @@ export default function StartScreen({ navigation }) {
   };
 
   const handleFinish = async () => {
+    if (isSaving) return;
+    setIsSaving(true);
+
     const capturedTerritories = [];
     const uniqueLoopCoords = runCoords.slice(0, MOCK_ROUTE.length);
 
     if (uniqueLoopCoords.length >= 3) {
       const areaSqM = Math.round(getPolygonAreaSqM(uniqueLoopCoords));
-      // 1 XP per 100 m² målat område (minst 50 XP per runda)
       const areaPoints = Math.max(50, Math.round(areaSqM / 100));
 
       capturedTerritories.push({
         id: `poly_${Date.now()}`,
-        name: `Nytt territorium`,
+        name: `Zon av ${currentUser.name}`,
         points: areaPoints,
         coords: uniqueLoopCoords,
       });
 
-      // Kontrollera om den nya rundan är en längre version av samma runda
-      const existingIndex = savedTerritories.findIndex(
-        (oldCoords) =>
-          oldCoords.length > 0 &&
-          uniqueLoopCoords.length > 0 &&
-          oldCoords[0].latitude === uniqueLoopCoords[0].latitude &&
-          oldCoords[0].longitude === uniqueLoopCoords[0].longitude
-      );
-
-      let updatedTerritories;
-      if (existingIndex !== -1) {
-        // Behåll den längsta av de två så det aldrig blir lager på lager
-        updatedTerritories = [...savedTerritories];
-        if (uniqueLoopCoords.length >= savedTerritories[existingIndex].length) {
-          updatedTerritories[existingIndex] = uniqueLoopCoords;
-        }
-      } else {
-        // Helt nytt område på ett annat ställe -> lägg till som vanligt
-        updatedTerritories = [...savedTerritories, uniqueLoopCoords];
+      // Spara i Firebase + klipp bort överlappande bitar från befintliga zoner!
+      try {
+        const updatedFromCloud = await claimTerritoryWithCarving({
+          ownerId: currentUser.id,
+          ownerName: currentUser.name,
+          name: `Zon av ${currentUser.name}`,
+          coords: uniqueLoopCoords,
+          points: areaPoints,
+        });
+        setTerritories(updatedFromCloud);
+      } catch (e) {
+        console.error('Kunde inte spara till Firebase:', e);
       }
-
-      setSavedTerritories(updatedTerritories);
-      await AsyncStorage.setItem(
-        'runbound_territories',
-        JSON.stringify(updatedTerritories)
-      );
     }
 
     const summaryData = {
@@ -159,6 +153,7 @@ export default function StartScreen({ navigation }) {
 
     setIsRunning(false);
     setIsPaused(false);
+    setIsSaving(false);
     setTime(0);
     setDistance(0);
     setRouteIndex(0);
@@ -167,8 +162,18 @@ export default function StartScreen({ navigation }) {
     navigation.navigate('RunSummary', summaryData);
   };
 
+  const toggleUser = () => {
+    setCurrentUser((prev) =>
+      prev.id === 'ville' ? USERS.lisa : USERS.ville
+    );
+  };
 
   const currentLocation = MOCK_ROUTE[routeIndex];
+  const isMineColor = currentUser.id === 'ville' ? '#00E676' : '#FF5252';
+  const isMineFill =
+    currentUser.id === 'ville'
+      ? 'rgba(0, 200, 83, 0.30)'
+      : 'rgba(255, 82, 82, 0.30)';
 
   return (
     <View style={s.container}>
@@ -176,7 +181,7 @@ export default function StartScreen({ navigation }) {
 
       <View style={s.mapContainer}>
         <MapView
-          key={`map_${savedTerritories.length}`}
+          key={`map_${territories.length}_${currentUser.id}`}
           ref={mapRef}
           style={s.map}
           initialRegion={{
@@ -186,39 +191,53 @@ export default function StartScreen({ navigation }) {
             longitudeDelta: 0.015,
           }}
         >
-          {/* Dina redan tagna territorier */}
-          {savedTerritories.map((coords, index) => (
-            <Polygon
-              key={`saved_${index}_${coords.length}`}
-              coordinates={coords}
-              fillColor="rgba(0, 200, 83, 0.35)"
-              strokeColor="#00C853"
-              strokeWidth={2}
-              zIndex={1}
-            />
-          ))}
+          {/* Alla territorier från Firebase (grön = dina, röd = andras) */}
+          {territories.map((t) => {
+            if (!t.coords || t.coords.length < 3) return null;
+            const isMine = t.ownerId === currentUser.id;
+            return (
+              <Polygon
+                key={t.id}
+                coordinates={t.coords}
+                fillColor={
+                  isMine
+                    ? 'rgba(0, 200, 83, 0.35)'
+                    : 'rgba(255, 82, 82, 0.35)'
+                }
+                strokeColor={isMine ? '#00C853' : '#FF5252'}
+                strokeWidth={2}
+                zIndex={1}
+              />
+            );
+          })}
 
-          {/* Fyller i området innanför din pågående löprutt */}
+          {/* Pågående löprutt */}
           {runCoords.length >= 3 && (
             <Polygon
               coordinates={runCoords.slice(0, MOCK_ROUTE.length)}
-              fillColor="rgba(0, 200, 83, 0.30)"
-              strokeColor="#00C853"
+              fillColor={isMineFill}
+              strokeColor={isMineColor}
               strokeWidth={3}
               zIndex={2}
             />
           )}
 
-          {/* Själva löplinjen */}
           <Polyline
             coordinates={runCoords}
-            strokeColor="#00E676"
+            strokeColor={isMineColor}
             strokeWidth={4}
             zIndex={3}
           />
 
-          <Marker coordinate={currentLocation} title="Du" />
+          <Marker coordinate={currentLocation} title={currentUser.name} />
         </MapView>
+
+        {/* Test-knapp för att byta mellan Ville och Lisa */}
+        <Pressable style={s.userBadge} onPress={toggleUser}>
+          <Text style={s.userBadgeText}>
+            Spelar som: {currentUser.name} 🔄
+          </Text>
+        </Pressable>
 
         {isRunning && (
           <View style={s.territoryBadge}>
@@ -260,8 +279,14 @@ export default function StartScreen({ navigation }) {
               <Text style={s.btnText}>{isPaused ? 'Fortsätt' : 'Pausa'}</Text>
             </Pressable>
 
-            <Pressable style={[s.btn, s.stopBtn]} onPress={handleFinish}>
-              <Text style={s.btnText}>Avsluta</Text>
+            <Pressable
+              style={[s.btn, s.stopBtn, isSaving && { opacity: 0.6 }]}
+              onPress={handleFinish}
+              disabled={isSaving}
+            >
+              <Text style={s.btnText}>
+                {isSaving ? 'Sparar...' : 'Avsluta'}
+              </Text>
             </Pressable>
           </View>
         )}
@@ -276,10 +301,26 @@ const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#0D1F17' },
   mapContainer: { flex: 1 },
   map: { width: '100%', height: '100%' },
+  userBadge: {
+    position: 'absolute',
+    top: 55,
+    right: 16,
+    backgroundColor: 'rgba(13, 31, 23, 0.92)',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#00C853',
+  },
+  userBadgeText: {
+    color: 'white',
+    fontWeight: '700',
+    fontSize: 12,
+  },
   territoryBadge: {
     position: 'absolute',
     top: 55,
-    alignSelf: 'center',
+    left: 16,
     backgroundColor: 'rgba(13, 31, 23, 0.9)',
     paddingHorizontal: 16,
     paddingVertical: 8,

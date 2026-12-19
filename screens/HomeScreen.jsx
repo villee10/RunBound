@@ -4,7 +4,6 @@ import { View, Text, Pressable, StyleSheet, ImageBackground } from 'react-native
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import BottomNav from './BottomNav';
 import { getGameData } from '../src/storage';
-import { TERRITORIES } from './mockRoute';
 
 export default function HomeScreen() {
   const navigation = useNavigation();
@@ -39,7 +38,7 @@ export default function HomeScreen() {
         <View style={s.metrics}>
           <View style={s.metricBox}>
             <Text style={s.metricValue}>
-              {gameData.ownedTerritoryIds.length} / {TERRITORIES.length}
+              {gameData.ownedTerritoryIds.length}
             </Text>
             <Text style={s.metricLabel}>Dina territorier</Text>
           </View>

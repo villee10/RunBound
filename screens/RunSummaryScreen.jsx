@@ -80,8 +80,9 @@ export default function RunSummaryScreen({ route, navigation }) {
   const fastestPace = Math.min(...displaySplits.map((sp) => sp.pace || 999));
 
   // Hämta koordinater för mini-kartan (antingen från routeCoords eller från första territoriet)
-  const mapCoords =
-    routeCoords.length >= 2
+    // Hämta koordinater för mini-kartan
+    const mapCoords =
+    routeCoords && routeCoords.length >= 2
       ? routeCoords
       : capturedTerritories[0]?.coords || [];
 
@@ -95,6 +96,7 @@ export default function RunSummaryScreen({ route, navigation }) {
         }
       : null;
 
+
   return (
     <View style={s.container}>
       <StatusBar style="light" />
@@ -103,9 +105,11 @@ export default function RunSummaryScreen({ route, navigation }) {
         <Text style={s.title}>Snyggt jobbat!</Text>
 
         {/* Mini-karta om rutt finns sparad */}
-        {initialRegion && (
+                {/* Mini-karta om rutt finns sparad */}
+                {initialRegion && (
           <View style={s.mapCard}>
             <MapView
+              key={`summary_map_${mapCoords.length}`}
               style={s.map}
               initialRegion={initialRegion}
               scrollEnabled={false}
@@ -128,6 +132,7 @@ export default function RunSummaryScreen({ route, navigation }) {
             </MapView>
           </View>
         )}
+
 
         {/* XP-kort */}
         <View style={s.xpCard}>
@@ -229,18 +234,12 @@ export default function RunSummaryScreen({ route, navigation }) {
         )}
         
 
-        {/* Erövrade territorier */}
-        <View style={s.section}>
+                {/* Erövrade territorier */}
+                <View style={s.section}>
           <Text style={s.sectionTitle}>
-            Erövrade territorier ({capturedTerritories.length})
+            Erövrade territorier ({zonesCount})
           </Text>
-          {capturedTerritories.length === 0 ? (
-            <View style={s.emptyCard}>
-              <Text style={s.emptyText}>
-                Inga territorier erövrades denna runda.
-              </Text>
-            </View>
-          ) : (
+          {capturedTerritories.length > 0 ? (
             capturedTerritories.map((t, i) => (
               <View key={t.id || i} style={s.territoryCard}>
                 <View>
@@ -250,8 +249,25 @@ export default function RunSummaryScreen({ route, navigation }) {
                 <Text style={s.territoryXp}>+{t.points} XP</Text>
               </View>
             ))
+          ) : zonesCount > 0 ? (
+            <View style={s.territoryCard}>
+              <View>
+                <Text style={s.territoryName}>
+                 {zonesCount} {zonesCount === 1 ? 'territorium' : 'territorier'} erövrade
+                </Text>
+                <Text style={s.territorySub}>Sparat från din historik</Text>
+              </View>
+              <Text style={s.territoryXp}>+{totalXp} XP</Text>
+            </View>
+          ) : (
+            <View style={s.emptyCard}>
+              <Text style={s.emptyText}>
+                Inga territorier erövrades denna runda.
+              </Text>
+            </View>
           )}
         </View>
+
 
         <Pressable
           style={s.btn}

@@ -3,9 +3,11 @@ import { Text, View, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import MapView, { Polygon } from 'react-native-maps';
 import { useFocusEffect } from '@react-navigation/native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import BottomNav from './BottomNav';
 import { MOCK_ROUTE } from './mockRoute';
+import { fetchAllTerritories } from '../src/territories';
+
+const CURRENT_USER_ID = 'ville';
 
 // Räknar ut ungefärlig area i m² från dina GPS-punkter
 const getPolygonAreaSqM = (coords) => {
@@ -32,47 +34,45 @@ const formatArea = (sqM) => {
   return `${(sqM / 1000000).toFixed(2)} km²`;
 };
 
-
 export default function TerritoriesScreen({ navigation }) {
   const [territories, setTerritories] = useState([]);
   const mapRef = useRef(null);
 
-  // Ladda dina riktiga sparade zoner varje gång du öppnar fliken
+  // Ladda alla zoner från Firebase varje gång du öppnar fliken
   useFocusEffect(
     useCallback(() => {
       const loadTerritories = async () => {
-        try {
-          const raw = await AsyncStorage.getItem('runbound_territories');
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            setTerritories(Array.isArray(parsed) ? parsed : []);
-          } else {
-            setTerritories([]);
-          }
-        } catch (e) {
-          console.log('Kunde inte ladda territorier:', e);
-        }
+        const cloudTerritories = await fetchAllTerritories();
+        setTerritories(Array.isArray(cloudTerritories) ? cloudTerritories : []);
       };
 
       loadTerritories();
     }, [])
   );
 
-  // Summera total yta och total XP
-  const enriched = territories.map((coords, index) => {
-    const areaSqM = Math.round(getPolygonAreaSqM(coords));
-    const points = Math.max(50, Math.round(areaSqM / 100));
-    return {
-      id: `zone_${index}`,
-      name: `Zon #${index + 1}`,
-      coords,
-      areaSqM,
-      points,
-    };
-  });
+  // Beräkna area & XP för varje zon från Firebase
+  const enriched = territories
+    .filter((t) => t.coords && t.coords.length >= 3)
+    .map((t, index) => {
+      const areaSqM = Math.round(getPolygonAreaSqM(t.coords));
+      const points = t.points || Math.max(50, Math.round(areaSqM / 100));
+      const isMine = t.ownerId === CURRENT_USER_ID;
 
-  const totalAreaSqM = enriched.reduce((sum, t) => sum + t.areaSqM, 0);
-  const totalXp = enriched.reduce((sum, t) => sum + t.points, 0);
+      return {
+        id: t.id || `zone_${index}`,
+        name: t.name || `Zon #${index + 1}`,
+        ownerName: t.ownerName || 'Okänd',
+        isMine,
+        coords: t.coords,
+        areaSqM,
+        points,
+      };
+    });
+
+  // Summera din egen yta och XP
+  const myTerritories = enriched.filter((t) => t.isMine);
+  const totalAreaSqM = myTerritories.reduce((sum, t) => sum + t.areaSqM, 0);
+  const totalXp = myTerritories.reduce((sum, t) => sum + t.points, 0);
 
   // Zooma in på en zon när man trycker på den i listan
   const focusTerritory = (coords) => {
@@ -109,8 +109,12 @@ export default function TerritoriesScreen({ navigation }) {
             <Polygon
               key={`${t.id}_${t.coords.length}`}
               coordinates={t.coords}
-              fillColor="rgba(0, 200, 83, 0.35)"
-              strokeColor="#00C853"
+              fillColor={
+                t.isMine
+                  ? 'rgba(0, 200, 83, 0.35)'
+                  : 'rgba(255, 82, 82, 0.35)'
+              }
+              strokeColor={t.isMine ? '#00C853' : '#FF5252'}
               strokeWidth={2}
             />
           ))}
@@ -118,16 +122,18 @@ export default function TerritoriesScreen({ navigation }) {
       </View>
 
       <View style={s.listContainer}>
-        <Text style={s.title}>Dina territorier ({enriched.length})</Text>
+        <Text style={s.title}>
+          Territorier ({enriched.length}) • {myTerritories.length} dina
+        </Text>
 
-        {/* Sammanfattningskort för total yta & XP */}
+        {/* Sammanfattningskort för din totala yta & XP */}
         <View style={s.summaryRow}>
           <View style={s.summaryCard}>
-            <Text style={s.summaryLabel}>TOTAL YTA</Text>
+            <Text style={s.summaryLabel}>DIN TOTALA YTA</Text>
             <Text style={s.summaryValue}>{formatArea(totalAreaSqM)}</Text>
           </View>
           <View style={s.summaryCard}>
-            <Text style={s.summaryLabel}>ZON-XP</Text>
+            <Text style={s.summaryLabel}>DIN ZON-XP</Text>
             <Text style={[s.summaryValue, { color: '#00E676' }]}>
               +{totalXp} XP
             </Text>
@@ -150,12 +156,22 @@ export default function TerritoriesScreen({ navigation }) {
                 onPress={() => focusTerritory(t.coords)}
               >
                 <View>
-                  <Text style={s.itemName}>🟢 {t.name}</Text>
+                  <Text style={s.itemName}>
+                    {t.isMine ? '🟢' : '🔴'} {t.name}
+                  </Text>
                   <Text style={s.itemSub}>
-                    Ägs av dig • {formatArea(t.areaSqM)}
+                    {t.isMine ? 'Ägs av dig' : `Ägs av ${t.ownerName}`} •{' '}
+                    {formatArea(t.areaSqM)}
                   </Text>
                 </View>
-                <Text style={s.points}>+{t.points} XP</Text>
+                <Text
+                  style={[
+                    s.points,
+                    !t.isMine && { color: '#FF5252' },
+                  ]}
+                >
+                  +{t.points} XP
+                </Text>
               </Pressable>
             ))
           )}

@@ -1,15 +1,11 @@
 // mockRoute.js
 export const MOCK_ROUTE = [
-    { latitude: 56.1589, longitude: 13.7668 },
-    { latitude: 56.1595, longitude: 13.7675 },
-    { latitude: 56.1602, longitude: 13.7685 },
-    { latitude: 56.1608, longitude: 13.7692 },
-    { latitude: 56.1612, longitude: 13.7680 },
-    { latitude: 56.1615, longitude: 13.7665 },
-    { latitude: 56.1610, longitude: 13.7650 },
-    { latitude: 56.1601, longitude: 13.7648 },
-    { latitude: 56.1593, longitude: 13.7655 },
-    { latitude: 56.1589, longitude: 13.7668 }, // Tillbaka vid start
+    { latitude: 56.1568, longitude: 13.7652 }, // Start vid Kulturhuset / Statt
+    { latitude: 56.1562, longitude: 13.7678 }, // Österut mot Polisen
+    { latitude: 56.1544, longitude: 13.7674 }, // Söderut
+    { latitude: 56.1542, longitude: 13.7646 }, // Västerut mot ICA Kvantum
+    { latitude: 56.1558, longitude: 13.7640 }, // Norrut längs Frykholmsgatan
+    { latitude: 56.1568, longitude: 13.7652 }, // Tillbaka vid start
   ];
   
   // Hjälpfunktion för att räkna ut exakt avstånd i km mellan två GPS-punkter (Haversine)
@@ -28,10 +24,8 @@ export const MOCK_ROUTE = [
     return R * c;
   }
   
-  
-
   // Territorier längs rutten (radie i meter)
-export const TERRITORIES = [
+  export const TERRITORIES = [
     {
       id: 't1',
       name: 'Stortorget',
